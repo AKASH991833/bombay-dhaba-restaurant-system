@@ -1,0 +1,94 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Order at your table | Bombay Dhaba</title><meta name="theme-color" content="#0b0907">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&family=Noto+Sans+Devanagari:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/main.css">
+<style>
+.hd{display:flex;align-items:center;gap:10px;padding:14px 0}.tbl{margin-left:auto;text-align:right;font-size:12px;color:var(--mu)}.tbl b{display:block;font-size:22px;color:var(--or)}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.dish{display:flex;gap:12px;padding:12px;margin-bottom:12px}
+.dish .ph{width:104px;height:104px;border-radius:14px;background:linear-gradient(135deg,#2a1d12,#3a2412);flex:none;overflow:hidden;display:grid;place-items:center;font-size:30px}
+.dish .ph img{width:100%;height:100%;object-fit:cover}
+.dish h3{font-size:15px;display:flex;gap:6px;align-items:center}.dish p{font-size:12px;color:var(--mu);margin:2px 0 6px}
+.opts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.opt{display:flex;align-items:center;gap:8px;border:1px solid var(--bd);border-radius:12px;padding:6px 8px 6px 10px;font-size:13px;background:var(--card)}
+.opt small{color:var(--mu);font-size:11px}
+.qty{display:inline-flex;align-items:center;gap:8px}.qty button{width:28px;height:28px;border-radius:50%;border:0;background:var(--or);color:#fff;font-size:16px;cursor:pointer}.qty span{min-width:14px;text-align:center;font-weight:700}
+.add{border:1px solid var(--or);color:var(--or);background:transparent;border-radius:9px;padding:5px 12px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}
+.dish.out{opacity:.45}.al{font-size:10px;color:var(--mu)}
+.bar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:30;display:none;max-width:600px;margin:0 auto}
+.bar.on{display:flex}.bar .btn{width:100%;justify-content:space-between;padding:16px 22px}
+.dock{display:flex;gap:8px;margin:6px 0 14px}.dock .btn{flex:1;padding:12px 8px;font-size:13px}
+.ord{padding:14px;margin-bottom:10px}.steps{display:flex;gap:4px;margin:8px 0}.steps i{flex:1;height:5px;border-radius:5px;background:var(--bd)}.steps i.on{background:linear-gradient(90deg,var(--or),var(--or2));box-shadow:var(--glow)}
+.st{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.line{display:flex;justify-content:space-between;font-size:14px;padding:4px 0}
+.card2{padding:16px;margin-bottom:12px}.wifi{display:flex;align-items:center;gap:12px}.wifi b{font-size:17px;user-select:all}
+.ring{--p:0;width:76px;height:76px;border-radius:50%;background:conic-gradient(var(--or) calc(var(--p)*1%),var(--bd) 0);display:grid;place-items:center;flex:none}.ring div{width:60px;height:60px;border-radius:50%;background:var(--bg2);display:grid;place-items:center;font-weight:800}
+#err{display:none;padding:40px 20px;text-align:center}
+.paid{border:2px solid var(--gr);color:var(--gr);display:inline-block;transform:rotate(-8deg);padding:4px 14px;border-radius:8px;font-weight:800;letter-spacing:.1em}
+</style></head><body>
+<div id="err" class="wrap"><h2>QR not valid</h2><p class="mut" id="errm" style="margin:10px 0">Please scan the QR on your table again or call the staff.</p></div>
+<main id="app" class="wrap" style="padding-bottom:110px;max-width:640px">
+ <div class="hd"><div class="logo"><i>BD</i><div><div id="shop" style="font-size:14px">Bombay Dhaba</div><div class="mut" style="font-size:11px;font-weight:400" data-i="tag">Order from your table</div></div></div>
+  <div class="tbl"><span data-i="table">TABLE</span><b id="tno">-</b></div><button class="icon-btn js-theme" aria-label="theme"></button><button class="chip" id="lang">हिं</button></div>
+ <div class="dock"><button class="btn ghost" id="cw">🛎 <span data-i="waiter">Call waiter</span></button><button class="btn ghost" id="cwater">💧 <span data-i="water">Water</span></button><button class="btn ghost" id="cb">🧾 <span data-i="bill">Ask bill</span></button></div>
+ <div id="mine"></div>
+ <h2 style="font-size:24px;margin:8px 0 10px" data-i="menu">Menu</h2>
+ <input id="q" placeholder="Search dishes…" style="margin-bottom:10px">
+ <div class="tabs" id="tabs"></div>
+ <div id="list"></div>
+ <div id="extra"></div>
+</main>
+<div class="bar" id="bar"><button class="btn" id="cartbtn"><span id="cc">0 items</span><span id="ct"></span></button></div>
+<div class="modal" id="cm"><div class="box"><h2 style="margin-bottom:10px" data-i="yourorder">Your order</h2><div id="cl"></div><textarea id="note" rows="2" placeholder="Note for kitchen (less spicy, no onion…)" style="margin:10px 0"></textarea>
+ <div class="line" style="font-size:18px"><b>Total</b><b id="ctot"></b></div><div style="display:flex;gap:10px;margin-top:12px"><button class="btn ghost" id="cclose">Back</button><button class="btn" style="flex:1" id="place">Send to kitchen</button></div></div></div>
+<script src="js/config.js"></script><script src="js/api.js"></script>
+<script>
+const {rpc,$,$$,esc,inr,toast,loadMenu}=U;
+const P=new URLSearchParams(location.search),T=parseInt(P.get('t')),K=P.get('k')||'';
+const I18={en:{tag:'Order from your table',table:'TABLE',waiter:'Call waiter',water:'Water',bill:'Ask bill',menu:'Menu',yourorder:'Your order'},hi:{tag:'अपनी टेबल से ऑर्डर करें',table:'टेबल',waiter:'वेटर बुलाएं',water:'पानी',bill:'बिल मांगें',menu:'मेन्यू',yourorder:'आपका ऑर्डर'}};
+let lang=localStorage.getItem('bd_lang')||'en';function applyLang(){$$('[data-i]').forEach(e=>e.textContent=I18[lang][e.dataset.i]);$('#lang').textContent=lang==='en'?'हिं':'EN';document.documentElement.lang=lang}
+$('#lang').onclick=()=>{lang=lang==='en'?'hi':'en';localStorage.setItem('bd_lang',lang);applyLang();renderList();renderMine()};
+let M=[],cat='All',cart=JSON.parse(localStorage.getItem('bd_cart_'+T)||'[]'),S=null,veg=null;
+const CK='bd_cart_'+T;const save=()=>localStorage.setItem(CK,JSON.stringify(cart));
+const em={Starters:'🍢',Veg:'🍛','Non-Veg':'🍗',Breads:'🫓',Rice:'🍚',Drinks:'🥛',Desserts:'🍮',Combos:'🍽'};
+const nm=i=>lang==='hi'&&i.name_hi?i.name_hi:i.name;
+function qtyOf(id,p){const c=cart.find(x=>x.id===id&&x.portion===p);return c?c.qty:0}
+function setQty(id,p,d){let c=cart.find(x=>x.id===id&&x.portion===p);if(!c){if(d>0)cart.push({id,portion:p,qty:1})}else{c.qty+=d;if(c.qty<=0)cart=cart.filter(x=>x!==c);if(c&&c.qty>20)c.qty=20}save();renderList();renderBar()}
+function ctrl(i,p,price){const q=qtyOf(i.id,p);const lbl=p==='half'?'Half':(i.half?'Full':'');
+  return `<div class="opt">${lbl?'<small>'+lbl+'</small>':''}<b>${inr(price)}</b>${q?`<span class="qty"><button data-a="m" data-id="${i.id}" data-p="${p}">−</button><span>${q}</span><button data-a="p" data-id="${i.id}" data-p="${p}">+</button></span>`:`<button class="add" data-a="p" data-id="${i.id}" data-p="${p}">ADD</button>`}</div>`}
+function renderList(){const q=$('#q').value.toLowerCase();const cats=['All',...new Set(M.map(i=>i.category))];
+  $('#tabs').innerHTML=`<button class="chip ${veg===true?'on':''}" data-v="1"><span class="veg"></span> Veg</button><button class="chip ${veg===false?'on':''}" data-v="0"><span class="nv"></span> Non-veg</button>`+cats.map(c=>`<button class="chip ${c===cat?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+  const L=M.filter(i=>(cat==='All'||i.category===cat)&&(veg===null||i.veg===veg)&&(!q||(i.name+' '+(i.name_hi||'')).toLowerCase().includes(q)));
+  $('#list').innerHTML=L.map(i=>`<div class="dish glass ${i.available?'':'out'}"><div class="ph">${i.photo?`<img loading="lazy" src="${i.photo}" alt="${esc(i.name)}">`:em[i.category]||'🍽'}</div><div style="flex:1;min-width:0"><h3><span class="${i.veg?'veg':'nv'}"></span>${esc(nm(i))}</h3><p>${esc(i.desc||'')}${i.allergens.length?`<br><span class="al">Contains: ${esc(i.allergens.join(', '))}</span>`:''}</p>
+   ${i.available?`<div class="opts">${i.half?ctrl(i,'half',i.half):''}${ctrl(i,'full',i.full)}</div>`:'<b style="color:var(--rd)">Sold out</b>'}</div></div>`).join('')||'<p class="mut">No dishes found.</p>'}
+function totals(){let n=0,t=0;cart.forEach(c=>{const i=M.find(x=>x.id===c.id);if(!i)return;n+=c.qty;t+=c.qty*(c.portion==='half'?i.half:i.full)});return{n,t}}
+function renderBar(){const {n,t}=totals();$('#bar').classList.toggle('on',n>0);$('#cc').textContent=n+' item'+(n>1?'s':'');$('#ct').textContent='View cart · '+inr(t)}
+$('#list').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;setQty(+b.dataset.id,b.dataset.p,b.dataset.a==='p'?1:-1)};
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.c)cat=b.dataset.c;if(b.dataset.v!==undefined){const v=b.dataset.v==='1';veg=veg===v?null:v}renderList()};
+$('#q').oninput=renderList;
+$('#cartbtn').onclick=()=>{cart=cart.filter(c=>M.find(i=>i.id===c.id&&i.available));renderCart();$('#cm').classList.add('open')};
+$('#cclose').onclick=()=>$('#cm').classList.remove('open');
+function renderCart(){$('#cl').innerHTML=cart.map(c=>{const i=M.find(x=>x.id===c.id);const pr=c.portion==='half'?i.half:i.full;return `<div class="line"><span>${esc(nm(i))} <small class="mut">${i.half?c.portion:''}</small></span><span class="qty"><button data-a="m" data-id="${c.id}" data-p="${c.portion}">−</button><span>${c.qty}</span><button data-a="p" data-id="${c.id}" data-p="${c.portion}">+</button> <b style="min-width:60px;text-align:right">${inr(pr*c.qty)}</b></span></div>`}).join('');$('#ctot').textContent=inr(totals().t);if(!cart.length)$('#cm').classList.remove('open')}
+$('#cl').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;setQty(+b.dataset.id,b.dataset.p,b.dataset.a==='p'?1:-1);renderCart()};
+let cid=null;
+$('#place').onclick=async()=>{if(!cart.length)return;const b=$('#place');b.disabled=true;cid=cid||(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random());
+  try{await rpc('place_order',{p_table:T,p_key:K,p_items:cart.map(c=>({id:c.id,portion:c.portion,qty:c.qty})),p_note:$('#note').value,p_client_id:cid});cart=[];save();cid=null;$('#note').value='';$('#cm').classList.remove('open');renderList();renderBar();toast('Order sent to kitchen ✔');await refresh();scrollTo({top:0,behavior:'smooth'})}
+  catch(e){toast(e.message,true)}b.disabled=false};
+['cw:waiter','cwater:water','cb:bill'].forEach(s=>{const [id,k]=s.split(':');$('#'+id).onclick=async()=>{try{await rpc('call_staff',{p_table:T,p_key:K,p_kind:k});toast(k==='bill'?'Bill requested. Staff is coming.':'Staff has been called.');refresh()}catch(e){toast(e.message,true)}}});
+const STEP={new:0,cooking:1,ready:2,served:3},SL={new:'Received',cooking:'Cooking',ready:'Ready',served:'Served',cancelled:'Cancelled'};
+function renderMine(){if(!S)return;const subtotal=S.subtotal;let h='';
+  if(S.calls&&S.calls.length)h+=`<div class="card2 glass mut">🛎 Staff called: ${S.calls.join(', ')}. They are on the way.</div>`;
+  if(S.orders.length){h+=`<h2 style="font-size:20px;margin:6px 0 8px">Your table orders</h2>`+S.orders.map(o=>{const c=o.status==='cancelled';return `<div class="ord glass"><div style="display:flex;justify-content:space-between"><b>Order #${o.id}</b><span class="st" style="color:${c?'var(--rd)':'var(--or)'}">${SL[o.status]}</span></div>${c?'':`<div class="steps">${[0,1,2,3].map(n=>`<i class="${STEP[o.status]>=n?'on':''}"></i>`).join('')}</div>`}${o.items.map(i=>`<div class="line"><span>${i.qty} × ${esc(i.name)} <small class="mut">${i.portion==='half'?'(half)':''}</small></span><span>${inr(i.qty*i.price)}</span></div>`).join('')}${o.status==='new'?`<button class="btn ghost sm" data-cancel="${o.id}">Cancel order</button>`:''}</div>`}).join('')+
+   `<div class="card2 glass"><div class="line" style="font-size:18px"><b>Table bill so far</b><b>${inr(subtotal)}</b></div><p class="mut" style="font-size:12px">Pay at the table: cash, card or UPI. Tap "Ask bill" and staff will come.</p>${S.upi?`<a class="btn sm green" style="margin-top:8px" href="upi://pay?pa=${encodeURIComponent(S.upi)}&pn=${encodeURIComponent(S.shop)}&am=${subtotal}&cu=INR&tn=Table%20${T}">Pay ${inr(subtotal)} by UPI</a>`:''}</div>`}
+  if(S.wifi_name)h+=`<div class="card2 glass wifi"><span style="font-size:28px">📶</span><div><div class="mut" style="font-size:12px">Guest WiFi</div><b>${esc(S.wifi_name)}</b><div>Password: <b>${esc(S.wifi_pass)}</b></div></div></div>`;
+  h+=`<div class="card2 glass"><div style="display:flex;gap:14px;align-items:center"><div class="ring" id="ring"><div id="pts">?</div></div><div style="flex:1"><b>Reward points</b><p class="mut" style="font-size:12px">Earn ${S.rate} points on every ₹100. Enter your mobile number to see yours.</p><div style="display:flex;gap:8px"><input id="ph" inputmode="numeric" placeholder="Mobile number" maxlength="10"><button class="btn sm" id="rl">Check</button></div></div></div></div>`;
+  $('#mine').innerHTML=h;
+  $('#rl').onclick=async()=>{try{const r=await rpc('reward_lookup',{p_phone:$('#ph').value});$('#pts').textContent=r.points;$('#ring').style.setProperty('--p',Math.min(100,r.points%100));toast(r.visits+' visit(s), '+r.points+' points')}catch(e){toast(e.message,true)}};
+  $$('[data-cancel]').forEach(b=>b.onclick=async()=>{try{await rpc('cancel_order',{p_table:T,p_key:K,p_order:+b.dataset.cancel});toast('Order cancelled');refresh()}catch(e){toast(e.message,true)}})}
+async function refresh(){try{S=await rpc('table_state',{p_table:T,p_key:K});renderMine();
+  if(!S.session){const r=await rpc('my_receipt',{p_table:T,p_key:K});if(r&&!$('#rcp')){$('#extra').innerHTML=`<div id="rcp" class="card2 glass" style="text-align:center"><span class="paid">PAID</span><p style="margin:10px 0">Thank you! Bill ${inr(r.total)}</p><a class="btn sm" href="receipt.html?s=${r.id}&k=${r.key}">View e-receipt</a></div>`}}else $('#extra').innerHTML=''}catch(e){}}
+(async()=>{applyLang();if(!T||!K){$('#app').style.display='none';$('#err').style.display='block';return}
+  try{S=await rpc('table_state',{p_table:T,p_key:K})}catch(e){$('#app').style.display='none';$('#err').style.display='block';$('#errm').textContent=e.message;return}
+  $('#shop').textContent=S.shop;$('#tno').textContent=T;document.title='Table '+T+' | '+S.shop;
+  const m=await loadMenu();M=m.items;renderList();renderBar();renderMine();m.fill(renderList);refresh();setInterval(refresh,4000)})();
+</script></body></html>

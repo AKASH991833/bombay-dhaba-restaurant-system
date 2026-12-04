@@ -1,0 +1,85 @@
+import os
+import json,urllib.request,threading,datetime,sys
+from run_sql import run
+KEY=open('anon_key').read().strip(); URL='https://zypixxxidzrzbrdchffd.supabase.co'; OP=os.environ['OWNER_PIN']; KP=os.environ['KITCHEN_PIN']
+def rpc(fn,a):
+    r=urllib.request.Request(URL+'/rest/v1/rpc/'+fn,data=json.dumps(a).encode(),headers={'apikey':KEY,'Content-Type':'application/json'})
+    try: return json.loads(urllib.request.urlopen(r).read() or b'null')
+    except urllib.error.HTTPError as e: return {'ERR':json.loads(e.read())['message']}
+P=[];F=[]
+def ok(n,c,x=''):
+    (P if c else F).append(n); print(('PASS ' if c else 'FAIL ')+n,x if not c else '')
+# clean previous test data
+run("delete from order_items; delete from orders; delete from calls; delete from sessions; delete from bookings; delete from customers; delete from login_attempts;")
+tabs={t['no']:t['token'] for t in rpc('admin_tables',{'p_pin':OP})}
+menu={i['name']:i for i in rpc('get_menu',{})}
+pt,dm,nan,roti=menu['Paneer Tikka'],menu['Dal Makhani'],menu['Butter Naan'],menu['Tandoori Roti']
+ok('wrong PIN rejected',rpc('board',{'p_pin':'111111'}).get('ERR')=='BAD_PIN')
+ok('bad table key rejected',rpc('place_order',{'p_table':1,'p_key':'zzz','p_items':[{'id':pt['id'],'portion':'full','qty':1}],'p_note':'','p_client_id':'x1'}).get('ERR','').startswith('BAD_TABLE'))
+ok('table key of another table rejected',rpc('table_state',{'p_table':2,'p_key':tabs[1]}).get('ERR','').startswith('BAD_TABLE'))
+ok('half of non-half dish rejected',rpc('place_order',{'p_table':1,'p_key':tabs[1],'p_items':[{'id':nan['id'],'portion':'half','qty':1}],'p_note':'','p_client_id':'x2'}).get('ERR','').startswith('NO_HALF'))
+ok('qty 0 rejected',rpc('place_order',{'p_table':1,'p_key':tabs[1],'p_items':[{'id':pt['id'],'portion':'full','qty':0}],'p_note':'','p_client_id':'x3'}).get('ERR','').startswith('BAD_QTY'))
+ok('failed order left no session',rpc('table_state',{'p_table':1,'p_key':tabs[1]})['session'] is None)
+# concurrent: 8 tables x 3 orders at once, plus duplicate client ids
+res={}
+def work(t,n):
+    items=[{'id':pt['id'],'portion':'half','qty':t},{'id':dm['id'],'portion':'full','qty':1}]
+    res[(t,n)]=rpc('place_order',{'p_table':t,'p_key':tabs[t],'p_items':items,'p_note':'T%d'%t,'p_client_id':'c-%d-%d'%(t,n)})
+th=[threading.Thread(target=work,args=(t,n)) for t in range(1,9) for n in range(3)]
+[x.start() for x in th];[x.join() for x in th]
+ok('24 concurrent orders accepted',all('order_id' in v for v in res.values()),[v for v in res.values() if 'ERR' in v])
+dup=[rpc('place_order',{'p_table':1,'p_key':tabs[1],'p_items':[{'id':pt['id'],'portion':'full','qty':1}],'p_note':'','p_client_id':'c-1-0'}) for _ in range(2)]
+ok('duplicate client_id is idempotent',all(d.get('duplicate') for d in dup))
+cnt=run("select count(*) c, count(distinct table_no) t from sessions where status='open'")
+ok('one open session per table (8 tables)',json.loads(cnt)[0]=={'c':8,'t':8},cnt)
+for t in range(1,9):
+    s=rpc('table_state',{'p_table':t,'p_key':tabs[t]})
+    exp=3*(t*pt['half']+dm['full'])
+    ok('table %d has its own 3 orders and correct total'%t,len(s['orders'])==3 and s['subtotal']==exp and all(o['note']=='T%d'%t for o in s['orders']),(s['subtotal'],exp))
+# kitchen flow
+b=rpc('board',{'p_pin':KP}); ok('kitchen sees 24 new orders',len(b['orders'])==24)
+o1=[o for o in b['orders'] if o['table']==3][0]['id']
+ok('cook then ready',rpc('set_order_status',{'p_pin':KP,'p_order':o1,'p_status':'cooking'}).get('ok') and rpc('set_order_status',{'p_pin':KP,'p_order':o1,'p_status':'ready'}).get('ok'))
+ok('customer cannot cancel cooking order',rpc('cancel_order',{'p_table':3,'p_key':tabs[3],'p_order':o1}).get('ERR','').startswith('CANT_CANCEL'))
+o2=[o for o in b['orders'] if o['table']==4][0]['id']
+ok('customer can cancel new order',rpc('cancel_order',{'p_table':4,'p_key':tabs[4],'p_order':o2}).get('ok'))
+s4=rpc('table_state',{'p_table':4,'p_key':tabs[4]}); ok('cancelled order not billed',s4['subtotal']==2*(4*pt['half']+dm['full']))
+ok('cannot cancel other table order',rpc('cancel_order',{'p_table':5,'p_key':tabs[5],'p_order':[o for o in b['orders'] if o['table']==6][0]['id']}).get('ERR','').startswith('CANT_CANCEL'))
+# call staff dedupe
+rpc('call_staff',{'p_table':2,'p_key':tabs[2],'p_kind':'bill'});rpc('call_staff',{'p_table':2,'p_key':tabs[2],'p_kind':'bill'})
+ok('staff call deduped',len(rpc('board',{'p_pin':KP})['calls'])==1)
+# settle table 1
+bill=rpc('table_bill',{'p_pin':KP,'p_table':1}); 
+ok('settle blocked while kitchen pending',rpc('settle',{'p_pin':KP,'p_session':bill['session'],'p_method':'cash','p_discount':0,'p_phone':'','p_redeem':False}).get('ERR','').startswith('PENDING'))
+r=rpc('settle',{'p_pin':KP,'p_session':bill['session'],'p_method':'upi','p_discount':0,'p_phone':'9876543210','p_redeem':False,'p_force':True})
+exp=3*(1*pt['half']+dm['full'])+pt['full']*0  # table1: 3 orders (1 half PT + 1 DM) ; dup was ignored
+ok('settle total right + points',r.get('total')==exp and r.get('earned')==(exp//100)*10,(r,exp))
+ok('double settle rejected',rpc('settle',{'p_pin':KP,'p_session':bill['session'],'p_method':'cash','p_discount':0,'p_phone':'','p_redeem':False,'p_force':True}).get('ERR','').startswith('NOT_OPEN'))
+rc=rpc('receipt',{'p_session':bill['session'],'p_key':r['key']}); ok('receipt readable with key',rc['total']==exp and len(rc['lines'])==6)
+ok('receipt denied with wrong key',rpc('receipt',{'p_session':bill['session'],'p_key':'bad'}).get('ERR','').startswith('NO_RECEIPT'))
+ok('table 1 free again; new order opens new session',rpc('place_order',{'p_table':1,'p_key':tabs[1],'p_items':[{'id':roti['id'],'portion':'full','qty':2}],'p_note':'','p_client_id':'n1'}).get('order_id') is not None and len(rpc('table_state',{'p_table':1,'p_key':tabs[1]})['orders'])==1)
+ok('rewards recorded',rpc('reward_lookup',{'p_phone':'9876543210'})['points']==r['earned'])
+ok('kitchen PIN cannot read owner dashboard',rpc('dashboard',{'p_pin':KP}).get('ERR')=='OWNER_ONLY')
+d=rpc('dashboard',{'p_pin':OP}); ok('dashboard sales = paid total',d['sales']==exp and d['busy']==8 and d['bills']==1,d)
+# sold out
+rpc('set_available',{'p_pin':KP,'p_id':roti['id'],'p_av':False})
+ok('sold-out dish blocked',rpc('place_order',{'p_table':2,'p_key':tabs[2],'p_items':[{'id':roti['id'],'portion':'full','qty':1}],'p_note':'','p_client_id':'so1'}).get('ERR','').startswith('SOLD_OUT'))
+rpc('set_available',{'p_pin':KP,'p_id':roti['id'],'p_av':True})
+# bookings
+day=(datetime.date.today()+datetime.timedelta(days=1)).isoformat()
+slots=rpc('booking_times',{'p_date':day,'p_party':6}); ok('slots listed',len(slots)>5,slots)
+bk=[rpc('create_booking',{'p_name':'Test%d'%i,'p_phone':'98000000%02d'%i,'p_party':6,'p_date':day,'p_time':'20:00','p_note':''}) for i in range(4)]
+ok('three 6+ seat tables book, fourth at same time is refused',sum('code' in x for x in bk)==3 and any(str(x.get('ERR','')).startswith('FULL') for x in bk),bk)
+ok('different tables assigned',len({x['table'] for x in bk if 'code' in x})==3)
+ok('overlapping time (20:30) also blocked for 8',str(rpc('create_booking',{'p_name':'Late','p_phone':'9811111111','p_party':6,'p_date':day,'p_time':'20:30','p_note':''}).get('ERR','')).startswith('FULL'))
+ok('after 90min (21:30) free',('code' in rpc('create_booking',{'p_name':'Late2','p_phone':'9822222222','p_party':6,'p_date':day,'p_time':'21:30','p_note':''})))
+ok('past booking refused',str(rpc('create_booking',{'p_name':'Old','p_phone':'9833333333','p_party':2,'p_date':'2020-01-01','p_time':'20:00','p_note':''}).get('ERR','')).startswith('PAST'))
+c=[x for x in bk if 'code' in x][0]; ok('cancel booking frees slot',rpc('cancel_booking',{'p_code':c['code'],'p_phone':'98000000%02d'%bk.index(c)}).get('ok') and 'code' in rpc('create_booking',{'p_name':'Again','p_phone':'9844444444','p_party':6,'p_date':day,'p_time':'20:00','p_note':''}))
+import time;t0=time.time();rpc('board',{'p_pin':'000000'});ok('wrong PIN is slowed (>1s)',time.time()-t0>1)
+# direct table access blocked
+r=urllib.request.Request(URL+'/rest/v1/settings?select=*',headers={'apikey':KEY})
+try: urllib.request.urlopen(r); ok('direct table read blocked',False)
+except urllib.error.HTTPError as e: ok('direct table read blocked',e.code in (401,403))
+print('\nPASSED',len(P),'FAILED',len(F),F)
+# cleanup test data
+run("delete from order_items; delete from orders; delete from calls; delete from sessions; delete from bookings; delete from customers; delete from login_attempts;")

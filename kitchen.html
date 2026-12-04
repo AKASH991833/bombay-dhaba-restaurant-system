@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kitchen & Counter | Bombay Dhaba</title><meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/main.css">
+<style>
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}@media(max-width:900px){.cols{grid-template-columns:1fr}}
+.col h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px;display:flex;justify-content:space-between}
+.tk{padding:14px;margin-bottom:10px;border-left:4px solid var(--or)}.tk.cooking{border-color:var(--or2)}.tk.ready{border-color:var(--gr)}
+.tk .tn{font-size:22px;font-weight:800}.tk .tm{font-variant-numeric:tabular-nums;font-weight:700}.tk .tm.late{color:var(--rd)}
+.tk li{list-style:none;font-size:15px;padding:2px 0}.tk .note{background:rgba(255,200,0,.12);border-radius:8px;padding:6px 8px;font-size:13px;margin:6px 0}
+.tg{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.tc{padding:12px;text-align:center;cursor:pointer}.tc b{font-size:22px}.tc.busy{border-color:var(--or);box-shadow:var(--glow)}.tc small{display:block;color:var(--mu)}
+.call{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:8px;border-color:var(--or);animation:pulse 1.6s infinite}
+.tabs2{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap}
+.line{display:flex;justify-content:space-between;padding:4px 0}
+.seg{display:flex;gap:8px}.seg .chip{flex:1;justify-content:center;padding:12px}
+#login{max-width:340px;margin:12vh auto;padding:28px;text-align:center}
+</style></head><body>
+<div id="login" class="glass"><div class="logo" style="justify-content:center;margin-bottom:14px"><i>BD</i> Kitchen & Counter</div><input id="pin" type="password" inputmode="numeric" placeholder="Enter PIN" style="text-align:center;font-size:20px;letter-spacing:.3em"><button class="btn" id="go" style="width:100%;margin-top:14px">Open</button><p class="mut" style="font-size:12px;margin-top:10px">Staff only. Owner and kitchen PIN both work here.</p></div>
+<div id="app" style="display:none"><nav class="top"><div class="wrap"><div class="logo"><i>BD</i>Kitchen & Counter</div><div class="links"><span id="role" class="chip"></span><span id="live" class="mut">●</span><a href="admin.html">Owner panel</a><button class="icon-btn js-theme"></button><button class="chip" id="out">Lock</button></div></div></nav>
+<main class="wrap" style="padding:16px 18px 60px">
+<div id="calls"></div>
+<div class="tabs2"><button class="chip on" data-v="k">Kitchen</button><button class="chip" data-v="t">Tables & billing</button><button class="chip" data-v="b">Bookings</button><button class="chip" data-v="m">Sold out</button></div>
+<div id="vk"><div class="cols"><div class="col"><h3><span>New</span><span id="n1"></span></h3><div id="c1"></div></div><div class="col"><h3><span>Cooking</span><span id="n2"></span></h3><div id="c2"></div></div><div class="col"><h3><span>Ready to serve</span><span id="n3"></span></h3><div id="c3"></div></div></div></div>
+<div id="vt" style="display:none"><div class="tg" id="tg"></div></div>
+<div id="vb" style="display:none"></div><div id="vm" style="display:none"></div>
+</main></div>
+<div class="modal" id="bm"><div class="box" id="bb"></div></div>
+<script src="js/config.js"></script><script src="js/api.js"></script>
+<script>
+const {rpc,$,$$,esc,inr,toast,ago}=U;let PIN=sessionStorage.getItem('bd_pin'),B=null,view='k',seen=new Set(),first=true;
+function beep(){try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(a.currentTime+.25)}catch(e){}}
+async function login(p){try{const r=await rpc('staff_login',{p_pin:p});PIN=p;sessionStorage.setItem('bd_pin',p);$('#login').style.display='none';$('#app').style.display='block';$('#role').textContent=r.role;poll();setInterval(poll,3000)}catch(e){sessionStorage.removeItem('bd_pin');$('#login').style.display='block';toast(e.message,true)}}
+$('#go').onclick=()=>login($('#pin').value);$('#pin').onkeydown=e=>{if(e.key==='Enter')login($('#pin').value)};$('#out').onclick=()=>{sessionStorage.removeItem('bd_pin');location.reload()};
+$$('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;$$('[data-v]').forEach(x=>x.classList.toggle('on',x===b));['k','t','b','m'].forEach(v=>$('#v'+v).style.display=v===view?'':'none');if(view==='b')loadBookings();if(view==='m')loadMenu2()});
+async function poll(){if(!PIN)return;try{B=await rpc('board',{p_pin:PIN});$('#live').style.color='var(--gr)';render()}catch(e){$('#live').style.color='var(--rd)';if(/PIN|LOCK/.test(e.message)){sessionStorage.removeItem('bd_pin');location.reload()}}}
+function tk(o){const late=(Date.now()-new Date(o.placed_at))/60000>15&&o.status!=='ready';const act=o.status==='new'?['cooking','Start cooking','']:o.status==='cooking'?['ready','Mark ready','green']:['served','Served',''];
+ return `<div class="tk glass ${o.status}"><div style="display:flex;justify-content:space-between;align-items:center"><span class="tn">Table ${o.table}</span><span class="tm ${late?'late':''}" data-t="${o.placed_at}">${ago(o.placed_at)}</span></div><small class="mut">Order #${o.id}</small><ul style="margin:8px 0">${o.items.map(i=>`<li><b>${i.qty} ×</b> ${esc(i.name)} ${i.portion==='half'?'<span class="chip" style="padding:1px 8px">HALF</span>':''}</li>`).join('')}</ul>${o.note?`<div class="note">📝 ${esc(o.note)}</div>`:''}<div style="display:flex;gap:8px"><button class="btn sm ${act[2]}" style="flex:1" data-st="${o.id}:${act[0]}">${act[1]}</button>${o.status==='new'?`<button class="btn ghost sm" data-st="${o.id}:cancelled">Cancel</button>`:''}</div></div>`}
+function render(){const O=B.orders;[['new',1],['cooking',2],['ready',3]].forEach(([s,n])=>{const L=O.filter(o=>o.status===s);$('#c'+n).innerHTML=L.map(tk).join('')||'<p class="mut">Nothing here</p>';$('#n'+n).textContent=L.length});
+ const ids=new Set(O.filter(o=>o.status==='new').map(o=>o.id));if(!first&&[...ids].some(i=>!seen.has(i)))beep();seen=ids;first=false;
+ $('#calls').innerHTML=B.calls.map(c=>`<div class="call glass"><b>🛎 Table ${c.table}</b><span>${{waiter:'wants a waiter',bill:'asks for the bill',water:'needs water'}[c.kind]}</span><button class="btn sm" style="margin-left:auto" data-call="${c.id}">Done</button></div>`).join('');
+ $('#tg').innerHTML=B.tables.filter(t=>t.active).map(t=>`<div class="tc glass ${t.session?'busy':''}" data-tb="${t.no}"><b>T${t.no}</b><small>${t.seats} seats</small>${t.session?`<div class="grad" style="font-weight:800">${inr(t.total)}</div><small>${t.orders} order(s)</small>`:'<small style="color:var(--gr)">Free</small>'}${t.booked?`<small style="color:var(--or2)">Booked ${t.booked}</small>`:''}</div>`).join('')}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-st],[data-call],[data-tb]');if(!b||!PIN)return;try{
+ if(b.dataset.st){const [id,s]=b.dataset.st.split(':');await rpc('set_order_status',{p_pin:PIN,p_order:+id,p_status:s});poll()}
+ else if(b.dataset.call){await rpc('resolve_call',{p_pin:PIN,p_id:+b.dataset.call});poll()}
+ else if(b.dataset.tb)openBill(+b.dataset.tb)}catch(er){toast(er.message,true)}});
+setInterval(()=>$$('[data-t]').forEach(e=>e.textContent=ago(e.dataset.t)),1000);
+async function openBill(n){const r=await rpc('table_bill',{p_pin:PIN,p_table:n});const m=$('#bm'),bb=$('#bb');
+ if(!r.session){bb.innerHTML=`<h2>Table ${n}</h2><p class="mut" style="margin:10px 0">No running bill. This table is free.</p><button class="btn ghost" onclick="$('#bm').classList.remove('open')">Close</button>`;m.classList.add('open');return}
+ const rows=r.orders.filter(o=>o.status!=='cancelled').flatMap(o=>o.items);const sub=r.subtotal;
+ bb.innerHTML=`<h2>Table ${n} bill</h2><div style="margin:10px 0">${rows.map(i=>`<div class="line"><span>${i.qty} × ${esc(i.name)} ${i.portion==='half'?'(half)':''}</span><span>${inr(i.qty*i.price)}</span></div>`).join('')}</div><div class="line" style="font-size:18px"><b>Subtotal</b><b>${inr(sub)}</b></div>
+ ${r.pending?`<p style="color:var(--or2);font-size:13px">⚠ ${r.pending} order(s) still new or cooking.</p>`:''}
+ <label class="f">Customer mobile (for reward points, optional)</label><input id="bph" inputmode="numeric" maxlength="10"><label class="f">Extra discount (₹)</label><input id="bdisc" type="number" min="0" value="0">
+ <label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="bred" style="width:auto"> Redeem points (needs mobile)</label>
+ <label class="f">Payment</label><div class="seg" id="pm"><button class="chip on" data-m="cash">Cash</button><button class="chip" data-m="upi">UPI</button><button class="chip" data-m="card">Card</button></div>
+ <div style="display:flex;gap:10px;margin-top:16px"><button class="btn ghost" onclick="$('#bm').classList.remove('open')">Close</button><button class="btn green" style="flex:1" id="pay">Mark paid</button></div>`;
+ let meth='cash';$$('#pm .chip').forEach(c=>c.onclick=()=>{meth=c.dataset.m;$$('#pm .chip').forEach(x=>x.classList.toggle('on',x===c))});
+ $('#pay').onclick=async()=>{try{const x=await rpc('settle',{p_pin:PIN,p_session:r.session,p_method:meth,p_discount:+$('#bdisc').value||0,p_phone:$('#bph').value,p_redeem:$('#bred').checked,p_force:!!r.pending&&confirm('Orders still cooking. Close the bill anyway?')});
+  const url=location.origin+location.pathname.replace('kitchen.html','')+'receipt.html?s='+x.session+'&k='+x.key;
+  bb.innerHTML=`<h2>Paid ✔</h2><p style="margin:10px 0;font-size:22px"><b>${inr(x.total)}</b> <span class="mut" style="font-size:14px">(${meth})</span></p>${x.earned?`<p class="mut">+${x.earned} reward points</p>`:''}<div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn sm green" target="_blank" href="https://wa.me/?text=${encodeURIComponent('Thank you for dining at Bombay Dhaba! Your e-receipt: '+url)}">Share on WhatsApp</a><a class="btn sm" target="_blank" href="${url}">Open receipt</a><button class="btn ghost sm" onclick="$('#bm').classList.remove('open')">Close</button></div>`;poll()}catch(er){toast(er.message,true)}}
+ m.classList.add('open')}
+async function loadBookings(){const L=await rpc('admin_bookings',{p_pin:PIN});$('#vb').innerHTML=L.length?L.map(b=>`<div class="glass" style="padding:14px;margin-bottom:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1"><b>${esc(b.name)}</b> · ${b.party} guests · Table ${b.table}<br><span class="mut">${new Date(b.start).toLocaleString('en-IN',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} · ${esc(b.phone)} · code ${b.code}${b.note?' · '+esc(b.note):''}</span></div><span class="chip">${b.status}</span>${b.status==='confirmed'?`<button class="btn sm green" data-bs="${b.id}:seated">Seated</button><button class="btn sm ghost" data-bs="${b.id}:no_show">No show</button><button class="btn sm red" data-bs="${b.id}:cancelled">Cancel</button>`:''}</div>`).join(''):'<p class="mut">No upcoming bookings.</p>'}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-bs]');if(!b)return;const [id,s]=b.dataset.bs.split(':');try{await rpc('set_booking_status',{p_pin:PIN,p_id:+id,p_status:s});loadBookings()}catch(er){toast(er.message,true)}});
+async function loadMenu2(){const m=await rpc('get_menu');$('#vm').innerHTML=`<p class="mut" style="margin-bottom:10px">Tap a dish to mark it sold out or back in stock. Customers cannot order sold-out dishes.</p><div style="display:flex;flex-wrap:wrap;gap:8px">${m.map(i=>`<button class="chip ${i.available?'':'on'}" data-av="${i.id}:${i.available?0:1}">${esc(i.name)} ${i.available?'':'(sold out)'}</button>`).join('')}</div>`}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-av]');if(!b)return;const [id,v]=b.dataset.av.split(':');try{await rpc('set_available',{p_pin:PIN,p_id:+id,p_av:v==='1'});loadMenu2()}catch(er){toast(er.message,true)}});
+if(PIN)login(PIN);
+</script></body></html>
